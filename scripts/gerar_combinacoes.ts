@@ -3,9 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { gerarArquivos, gerarZip } from "../lib/gerador/gerar.ts";
+import { BIBLIOTECAS } from "../lib/gerador/bibliotecas.ts";
 import { constantes } from "../lib/gerador/codigo.ts";
 import { comOpcao, OPCOES, opcoesDe, type Opcao, type Valor } from "../lib/gerador/opcoes.ts";
-import { ALVOS, combina, comPrograma, comVazio, comVisao, CORES, doLink, EXTRAS, PADRAO, paraLink, problemas, PROGRAMAS, VISOES, type Componente, type Projeto } from "../lib/gerador/projeto.ts";
+import { ALVOS, combina, comPrograma, comVazio, comVisao, CORES, doLink, PADRAO, paraLink, problemas, PROGRAMAS, VISOES, type Componente, type Projeto } from "../lib/gerador/projeto.ts";
 
 const pasta = process.argv[2];
 if (!pasta) throw new Error("Informe a pasta de saída.");
@@ -26,7 +27,7 @@ for (const v of VISOES)
   for (const prog of PROGRAMAS.filter((x) => combina(x.id, v.id)))
     for (const janela of v.id === "nenhuma" ? [true] : [true, false])
       for (const componentes of conjuntos) {
-        const base: Projeto = { ...PADRAO, componentes, janela, alvo: ALVOS[n % 3].id, cor: CORES[n % 4].id, extras: n % 5 ? [] : EXTRAS.map((e) => e.id) };
+        const base: Projeto = { ...PADRAO, componentes, janela, alvo: ALVOS[n % 3].id, cor: CORES[n % 4].id, extras: n % 5 ? [] : BIBLIOTECAS.map((e) => e.id) };
         const p = comPrograma(comVisao({ ...base, programa: prog.id }, v.id), prog.id);
         p.nome = `p${n++}_${v.id}_${prog.id}`;
         const chave = JSON.stringify({ ...p, nome: "", alvo: "", cor: "", extras: "" });
@@ -84,9 +85,19 @@ for (const p of Object.values(lista))
     trocadas++;
   }
 
+// Cada biblioteca chega ao requirements.txt, e as que pedem programas do sistema, ao pacotes-apt.txt
+for (const b of BIBLIOTECAS) {
+  const a = gerarArquivos({ ...PADRAO, visao: "yolo", componentes: ["camera"], programa: "mostrar", alvo: "raspberry", extras: [b.id] });
+  const linhas = a["requirements.txt"].trim().split("\n");
+  const faltam = (b.pip ?? [b.id]).filter((x) => !linhas.includes(x));
+  if (faltam.length || new Set(linhas).size !== linhas.length) throw new Error(`requirements.txt com ${b.id}: ${linhas}`);
+  if ((a["pacotes-apt.txt"] ?? "") !== (b.apt ?? []).map((x) => `${x}\n`).join("")) throw new Error(`pacotes-apt.txt com ${b.id}`);
+}
+
 // Regras de pinos e links malformados
 const conflito = (mudanca: Partial<Projeto>) => problemas({ ...PADRAO, ...mudanca }).length > 0;
 const casos: [string, boolean][] = [
+  ["link antigo com bibliotecas", String(doLink("?extras=mediapipe,scikit-learn,jupyterlab,nada").extras) === "mediapipe,scikit-learn,jupyterlab"],
   ["pino repetido", conflito({ direito: [17, 17] })],
   ["pino do I²C", conflito({ direito: [2, 26], componentes: ["motores", "imu"] })],
   ["pino da serial", conflito({ esquerdo: [14, 16], componentes: ["motores", "lidar"] })],

@@ -1,0 +1,38 @@
+name: Bibliotecas
+
+on:
+  push:
+    branches: [main, "teste/**"]
+    paths: [lib/gerador/bibliotecas.ts, scripts/listar_bibliotecas.ts, tests/conferir_bibliotecas.py, .github/workflows/bibliotecas.yml]
+  pull_request:
+    paths: [lib/gerador/bibliotecas.ts, scripts/listar_bibliotecas.ts, tests/conferir_bibliotecas.py, .github/workflows/bibliotecas.yml]
+  schedule:
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  instalar:
+    # A mesma arquitetura da Raspberry Pi. 3.11: Bookworm; 3.13: Trixie
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: sudo apt-get update && sudo apt-get install -y $(npm run -s bibliotecas -- apt)
+      - run: |
+          npm run -s bibliotecas -- pip > extras.txt
+          pip install --no-cache-dir --only-binary :all: --no-binary roverlib "roverlib @ git+https://github.com/Rover-Project/RoverLib.git" -r extras.txt
+      - run: python tests/conferir_bibliotecas.py $(npm run -s bibliotecas -- modulos)
+      - run: npm ci && npm run combinacoes && python -m pytest -q tests

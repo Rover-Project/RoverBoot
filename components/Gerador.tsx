@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { BIBLIOTECAS, GRUPOS } from "@/lib/gerador/bibliotecas";
 import { constantes } from "@/lib/gerador/codigo";
 import { gerarArquivos, gerarZip, type Arquivos } from "@/lib/gerador/gerar";
 import { comOpcao, opcoesDe, valorDe, type Opcao, type Valor } from "@/lib/gerador/opcoes";
 import {
-  alternarComponente, ALVOS, avisos, combina, COMPONENTES, comPrograma, comVazio, comVisao, CORES, doLink, EXTRAS, OBJETOS, PADRAO,
+  alternarComponente, ALVOS, avisos, combina, COMPONENTES, comPrograma, comVazio, comVisao, CORES, doLink, OBJETOS, PADRAO,
   paraLink, problemas, PROGRAMAS, RESOLUCOES, VISOES, type Bloco, type Par, type Projeto,
 } from "@/lib/gerador/projeto";
 
 /** Os mais úteis primeiro. */
-const ORDEM = ["main.py", "src/visao.py", "config.yaml", "requirements.txt", "instalar.sh", "README.md"];
+const ORDEM = ["main.py", "src/visao.py", "config.yaml", "requirements.txt", "instalar.sh", "pacotes-apt.txt", "README.md"];
 const INICIOS: Bloco<"pronto" | "vazio">[] = [
   { id: "pronto", nome: "Com programa pronto", texto: "Escolha a visão e o que o Rover faz" },
   { id: "vazio", nome: "Projeto vazio", texto: "Só a RoverLib, as dependências e um olá, mundo" },
@@ -254,10 +255,14 @@ export function Gerador() {
               </fieldset>
             )}
 
-            <Blocos
-              titulo="Outras bibliotecas" tipo="checkbox" lista={EXTRAS} marcados={p.extras}
-              escolher={(e) => mudar({ extras: EXTRAS.map((x) => x.id).filter((x) => (x === e) !== p.extras.includes(x)) })}
-            />
+            <h2>Bibliotecas</h2>
+            <p className="nota">A RoverLib já instala o OpenCV (que também lê QR Code, ArUco e AprilTags), o NumPy e o Matplotlib.</p>
+            {GRUPOS.map((g) => (
+              <Blocos
+                key={g.nome} titulo={g.nome} tipo="checkbox" lista={g.itens} marcados={p.extras}
+                escolher={(e) => mudar({ extras: BIBLIOTECAS.map((x) => x.id).filter((x) => (x === e) !== p.extras.includes(x)) })}
+              />
+            ))}
           </div>
         )}
       </form>

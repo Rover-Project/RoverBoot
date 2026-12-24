@@ -223,6 +223,9 @@ def test_vazio():
 
 def test_instalador():
     for nome, projeto in PROJETOS.items():
+        apt = projeto["alvo"] == "raspberry" and "pytesseract" in projeto["extras"]
+        assert (SAIDA / nome / "pacotes-apt.txt").exists() == apt
+    for nome, projeto in PROJETOS.items():
         assert (SAIDA / nome / "instalar.sh").exists() == (projeto["alvo"] == "raspberry")
     comando = {o: next(l for l in (SAIDA / c["projeto"] / "README.md").read_text(encoding="utf-8").splitlines() if l.startswith("bash instalar.sh"))
                for o, c in AVANCADOS["opcoes"].items()}

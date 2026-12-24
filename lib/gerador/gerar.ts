@@ -1,5 +1,6 @@
 /** Monta os arquivos do projeto e o .zip. Não depende do navegador: os testes usam o mesmo código. */
 import { strToU8, zipSync } from "fflate";
+import { pacotesApt, pacotesPip } from "./bibliotecas.ts";
 import { gerarMain, gerarVisao } from "./codigo.ts";
 import { gerarConfig } from "./config.ts";
 import { valorDe } from "./opcoes.ts";
@@ -14,7 +15,7 @@ export type Arquivos = Record<string, string>;
 function requisitos(p: Projeto): string {
   const pacotes = [`roverlib @ git+${ROVERLIB}.git`];
   if (p.visao === "yolo") pacotes.push("ultralytics");
-  return [...pacotes, ...p.extras].join("\n") + "\n";
+  return [...new Set([...pacotes, ...pacotesPip(p.extras)])].join("\n") + "\n";
 }
 
 function cenario(p: Projeto): string {
@@ -68,6 +69,12 @@ O \`instalar.sh\` pergunta antes de mudar a configuração da Raspberry Pi. Ele:
 ${p.componentes.includes("camera") ? "" : "\nPara usar a Arducam IMX519 depois, rode `bash instalar.sh --camera imx519`.\n"}${p.componentes.includes("motores") ? "\nNa primeira vez, deixe as rodas no ar. Confira os pinos no `config.yaml`.\n" : ""}`.trimEnd(),
   }[p.alvo];
   const notas = avisos(p);
+  const apt = pacotesApt(p.extras);
+  const sistema = !apt.length || p.alvo === "raspberry" ? "" : `
+As bibliotecas escolhidas também precisam destes programas do sistema:
+
+- **Linux (Debian ou Ubuntu):** \`sudo apt install -y ${apt.join(" ")}\`
+${apt.includes("tesseract-ocr") ? "- **Windows e macOS:** instale o [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html), com o idioma português.\n" : ""}${apt.includes("libzbar0") ? "- **macOS:** `brew install zbar`. No Windows, o pyzbar já traz o que precisa.\n" : ""}`;
   const link = paraLink(p);
   return `# ${p.nome}
 
@@ -83,7 +90,7 @@ Projeto para o Rover criado com o [RoverBoot](https://github.com/Rover-Project/R
 ## Executar
 
 ${executar}
-
+${sistema}
 O mesmo código roda no computador, no simulador e no Rover.
 ${notas.length ? `\n## Atenção\n\n${notas.map((n) => `- ${n}`).join("\n")}\n` : ""}
 ## Arquivos
@@ -101,6 +108,7 @@ function descricao(arquivo: string): string {
     "main.py": "programa principal: comece por aqui",
     "config.yaml": "pinos, câmera e sensores",
     "requirements.txt": "dependências",
+    "pacotes-apt.txt": "pacotes do sistema que o `instalar.sh` também instala",
     "instalar.sh": "instalação na Raspberry Pi",
     "src/visao.py": "detecção do alvo na imagem",
     "src/examples/quadrado.py": "exemplo: percorre um quadrado",
@@ -122,7 +130,11 @@ export function gerarArquivos(p: Projeto): Arquivos {
   const usados = p.programa === "vazio" ? [] : exemplos.filter(([, usar]) => usar).map(([f]) => f);
 
   const a: Arquivos = { "main.py": gerarMain(p), "config.yaml": gerarConfig(p), "requirements.txt": requisitos(p), "src/__init__.py": "" };
-  if (p.alvo === "raspberry") a["instalar.sh"] = modelo["instalar.sh"];
+  if (p.alvo === "raspberry") {
+    a["instalar.sh"] = modelo["instalar.sh"];
+    const apt = pacotesApt(p.extras);
+    if (apt.length) a["pacotes-apt.txt"] = apt.join("\n") + "\n";
+  }
   if (p.visao !== "nenhuma") a["src/visao.py"] = gerarVisao(p);
   if (usados.length) a["src/examples/__init__.py"] = "";
   for (const f of usados) a[f] = modelo[f as keyof typeof modelo];

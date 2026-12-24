@@ -1,4 +1,5 @@
 /** O que a pessoa escolhe na página, as regras entre os blocos e o link que guarda as escolhas. */
+import { BIBLIOTECAS, pacotesApt, temPesada } from "./bibliotecas.ts";
 import { lerValor, OPCOES, problemasDasOpcoes, valorDe, type Valor } from "./opcoes.ts";
 
 export type Componente = "motores" | "camera" | "lidar" | "imu" | "pan_tilt";
@@ -7,7 +8,6 @@ export type Programa = "demo" | "quadrado" | "desviar" | "sensores" | "mostrar" 
 export type Alvo = "pc" | "simulador" | "raspberry";
 export type Cor = "vermelho" | "verde" | "azul" | "amarelo";
 export type Objeto = "person" | "bottle" | "cup" | "sports ball" | "cell phone";
-export type Extra = "mediapipe" | "scikit-learn" | "jupyterlab" | "pytest";
 export type Par = [number, number];
 
 export type Projeto = {
@@ -23,7 +23,8 @@ export type Projeto = {
   resolucao: string;
   direito: Par;
   esquerdo: Par;
-  extras: Extra[];
+  /** Bibliotecas extras, na ordem de BIBLIOTECAS */
+  extras: string[];
   /** Só o que foi mudado nas configurações avançadas: opções do config.yaml e constantes ("main.VELOCIDADE"). */
   avancado: Record<string, Valor>;
 };
@@ -66,12 +67,6 @@ export const OBJETOS: Bloco<Objeto>[] = [
   { id: "cup", nome: "copo", texto: "" },
   { id: "sports ball", nome: "bola", texto: "" },
   { id: "cell phone", nome: "celular", texto: "" },
-];
-export const EXTRAS: Bloco<Extra>[] = [
-  { id: "mediapipe", nome: "MediaPipe", texto: "Mãos, rosto e gestos" },
-  { id: "scikit-learn", nome: "scikit-learn", texto: "Aprendizado de máquina" },
-  { id: "jupyterlab", nome: "JupyterLab", texto: "Notebooks" },
-  { id: "pytest", nome: "pytest", texto: "Testes" },
 ];
 export const RESOLUCOES = ["320x240", "640x480", "1280x720", "1920x1080"];
 
@@ -177,6 +172,9 @@ export function problemas(p: Projeto): string[] {
 
 export function avisos(p: Projeto): string[] {
   const lista: string[] = [];
+  if (p.visao === "yolo" || temPesada(p.extras)) lista.push("O PyTorch vem junto: a instalação baixa alguns gigabytes e pode demorar.");
+  if (p.alvo !== "raspberry" && pacotesApt(p.extras).length)
+    lista.push("Há bibliotecas que dependem de programas do sistema: veja como instalá-los no README.md.");
   if (p.visao === "yolo" && p.alvo === "simulador") lista.push("O YOLO não reconhece os objetos desenhados pelo simulador.");
   if ((p.visao === "cor" || p.visao === "circulo") && p.cor !== "vermelho" && p.alvo === "simulador")
     lista.push("Nos cenários prontos a bola é vermelha: clique nela, na página do simulador, para mudar a cor.");
@@ -244,7 +242,7 @@ export function doLink(busca: string): Projeto {
     resolucao: /^\d{1,5}x\d{1,5}$/.test(q.get("resolucao") ?? "") ? q.get("resolucao")! : PADRAO.resolucao,
     direito: par("direito", PADRAO.direito),
     esquerdo: par("esquerdo", PADRAO.esquerdo),
-    extras: varios("extras", ids(EXTRAS), PADRAO.extras),
+    extras: varios("extras", BIBLIOTECAS.map((b) => b.id), PADRAO.extras),
     avancado,
   };
   return comPrograma(p, combina(pedido, visao) ? pedido : visao === "nenhuma" ? programaSemVisao(componentes) : "mostrar");

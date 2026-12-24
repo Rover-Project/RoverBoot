@@ -6,6 +6,7 @@ Gerador web de projetos para o Rover, no estilo do Spring Initializr: a pessoa e
 - **Projeto vazio:** só a RoverLib, as dependências e um "Olá, mundo".
 - **Configurações avançadas:** pinos, PWM, câmera (tipo, tamanho, foco, brilho, saturação...), sensores, servos e as constantes do programa.
 - **Instalador:** os projetos para o Rover trazem o `instalar.sh`, que instala os pacotes do `apt`, ativa I²C, serial e câmera e cria o ambiente virtual.
+- **Bibliotecas:** visão, inteligência artificial, dados e ferramentas, só com o que instala na Raspberry Pi e convive com a RoverLib.
 - **Conferência:** pinos repetidos ou ocupados por I²C e serial são acusados antes de baixar.
 - **Link:** as escolhas ficam no endereço da página, para compartilhar com a turma.
 - **Sem servidor:** o `.zip` é montado no navegador, e o site é estático.
@@ -25,6 +26,7 @@ npm run typecheck
 |---|---|
 | `lib/gerador/projeto.ts` | blocos, regras entre eles, pinos e link |
 | `lib/gerador/opcoes.ts` | configurações avançadas: para criar uma opção, basta uma linha na tabela |
+| `lib/gerador/bibliotecas.ts` | bibliotecas extras, com os pacotes de `pip` e `apt` |
 | `lib/gerador/config.ts` | `config.yaml`, a partir do template da RoverLib |
 | `lib/gerador/codigo.ts` | `main.py` e `src/visao.py` |
 | `lib/gerador/gerar.ts` | demais arquivos e o `.zip` |
@@ -47,3 +49,5 @@ python -m pytest tests
 ```
 
 Com o [RoverWeb](https://github.com/Rover-Project/RoverWeb) clonado ao lado, cinco projetos também rodam no simulador. O YOLO é testado com um modelo falso.
+
+O workflow **Bibliotecas** instala todas as bibliotecas em uma máquina ARM, com o Python do Raspberry Pi OS Bookworm e do Trixie, e as importa. Ele roda quando a lista muda e uma vez por mês.
