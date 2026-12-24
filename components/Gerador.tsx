@@ -1,14 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { constantes } from "@/lib/gerador/codigo";
 import { gerarArquivos, gerarZip, type Arquivos } from "@/lib/gerador/gerar";
+import { comOpcao, opcoesDe, valorDe, type Opcao, type Valor } from "@/lib/gerador/opcoes";
 import {
-  alternarComponente, ALVOS, avisos, combina, COMPONENTES, comPrograma, comVisao, CORES, doLink, EXTRAS, OBJETOS, PADRAO,
+  alternarComponente, ALVOS, avisos, combina, COMPONENTES, comPrograma, comVazio, comVisao, CORES, doLink, EXTRAS, OBJETOS, PADRAO,
   paraLink, problemas, PROGRAMAS, RESOLUCOES, VISOES, type Bloco, type Par, type Projeto,
 } from "@/lib/gerador/projeto";
 
 /** Os mais úteis primeiro. */
-const ORDEM = ["main.py", "src/visao.py", "config.yaml", "requirements.txt", "README.md"];
+const ORDEM = ["main.py", "src/visao.py", "config.yaml", "requirements.txt", "instalar.sh", "README.md"];
+const INICIOS: Bloco<"pronto" | "vazio">[] = [
+  { id: "pronto", nome: "Com programa pronto", texto: "Escolha a visão e o que o Rover faz" },
+  { id: "vazio", nome: "Projeto vazio", texto: "Só a RoverLib, as dependências e um olá, mundo" },
+];
 
 function Blocos<T extends string>({ titulo, tipo, lista, marcados, escolher }: {
   titulo: string; tipo: "radio" | "checkbox"; lista: Bloco<T>[]; marcados: readonly T[]; escolher: (id: T) => void;
@@ -42,20 +48,108 @@ function Selecao<T extends string>({ rotulo, valor, opcoes, mudar }: {
   );
 }
 
-function Pinos({ rotulo, valor, mudar }: { rotulo: string; valor: Par; mudar: (v: Par) => void }) {
+const nan = (n: unknown) => (typeof n === "number" && !Number.isNaN(n) ? n : "");
+
+function DoisNumeros({ rotulo, nomes, valor, min, max, ajuda, mudar }: {
+  rotulo: string; nomes: [string, string]; valor: Par; min: number; max: number; ajuda?: string; mudar: (v: Par) => void;
+}) {
   return (
     <div className="campo" role="group" aria-label={rotulo}>
       <span>{rotulo}</span>
-      <span>
+      <span className="par">
         {[0, 1].map((i) => (
           <input
-            key={i} type="number" min={2} max={27} aria-label={`${rotulo}, pino ${i + 1}`}
-            value={Number.isNaN(valor[i]) ? "" : valor[i]}
+            key={i} type="number" min={min} max={max} aria-label={`${rotulo}, ${nomes[i]}`} value={nan(valor[i])}
             onChange={(e) => mudar(valor.map((v, j) => (j === i ? e.target.valueAsNumber : v)) as Par)}
           />
         ))}
       </span>
+      {ajuda && <small>{ajuda}</small>}
     </div>
+  );
+}
+
+function CampoOpcao({ o, valor, mudar }: { o: Opcao; valor: Valor | null; mudar: (v: Valor | null) => void }) {
+  if (o.tipo === "par") return <DoisNumeros rotulo={o.nome} nomes={o.rotulos!} valor={valor as Par} min={o.min!} max={o.max!} ajuda={o.ajuda} mudar={mudar} />;
+  if (o.tipo === "sim") {
+    return (
+      <div className="campo">
+        <label className="marcar"><input type="checkbox" checked={valor === true} onChange={(e) => mudar(e.target.checked)} />{o.nome}</label>
+        {o.ajuda && <small>{o.ajuda}</small>}
+      </div>
+    );
+  }
+  return (
+    <label className="campo">
+      <span>{o.nome}</span>
+      {o.tipo === "escolha" ? (
+        <select value={String(valor)} onChange={(e) => mudar(e.target.value)}>
+          {o.opcoes!.map(([v, nome]) => <option key={v} value={v}>{nome}</option>)}
+        </select>
+      ) : o.tipo === "texto" ? (
+        <input value={String(valor)} spellCheck={false} autoComplete="off" onChange={(e) => mudar(e.target.value)} />
+      ) : (
+        <input
+          type="number" min={o.min} max={o.max} step={o.passo === 1 ? 1 : "any"} value={nan(valor)} placeholder={o.padrao === null ? "opcional" : undefined}
+          onChange={(e) => mudar(e.target.value === "" && !e.target.validity.badInput && o.padrao === null ? null : e.target.valueAsNumber)}
+        />
+      )}
+      {o.ajuda && <small>{o.ajuda}</small>}
+    </label>
+  );
+}
+
+function Avancadas({ p, setP }: { p: Projeto; setP: (p: Projeto) => void }) {
+  const doPrograma = constantes(p);
+  const opcoes = opcoesDe(p);
+  const [largura, altura] = p.resolucao.split("x").map((n) => (n ? Number(n) : NaN));
+  const lado = (n: number) => (Number.isNaN(n) ? "" : n);
+  const mudados = Object.keys(p.avancado).length;
+  return (
+    <>
+      <p className="boot-abertura">Os valores iniciais servem para o Rover padrão. Só aparece aqui o que o seu projeto usa.</p>
+      {COMPONENTES.filter((c) => p.componentes.includes(c.id)).map((c) => (
+        <fieldset key={c.id}>
+          <legend>{c.nome}</legend>
+          <div className="campos avancados">
+            {c.id === "motores" && (
+              <>
+                <DoisNumeros rotulo="Pinos do motor direito" nomes={["in3", "in4"]} valor={p.direito} min={2} max={27} ajuda="Entradas in3 e in4 da ponte-H (BCM)" mudar={(direito) => setP({ ...p, direito })} />
+                <DoisNumeros rotulo="Pinos do motor esquerdo" nomes={["in1", "in2"]} valor={p.esquerdo} min={2} max={27} ajuda="Entradas in1 e in2 da ponte-H (BCM)" mudar={(esquerdo) => setP({ ...p, esquerdo })} />
+              </>
+            )}
+            {c.id === "camera" && (
+              <DoisNumeros rotulo="Tamanho da imagem (pixels)" nomes={["largura", "altura"]} valor={[largura, altura]} min={64} max={4656} ajuda="Largura e altura" mudar={([l, a]) => setP({ ...p, resolucao: `${lado(l)}x${lado(a)}` })} />
+            )}
+            {opcoes.filter((o) => o.grupo === c.id).map((o) => (
+              <CampoOpcao key={o.id} o={o} valor={valorDe(p, o.id)} mudar={(v) => setP(comOpcao(p, o.id, v))} />
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      {doPrograma.length > 0 && (
+        <fieldset>
+          <legend>Programa</legend>
+          <div className="campos avancados">
+            {doPrograma.map((c) => (
+              <label key={c.id} className="campo">
+                <span className="constante">{c.nome}</span>
+                <input type="number" min={0} max={c.max} step="any" value={nan(p.avancado[c.id] ?? c.padrao)} onChange={(e) => setP(comOpcao(p, c.id, e.target.valueAsNumber, c.padrao))} />
+                {c.ajuda && <small>{c.ajuda}</small>}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {!p.componentes.length && !doPrograma.length && <p>Ligue um componente na aba Projeto para configurá-lo aqui.</p>}
+      <button
+        type="button" className="btn"
+        disabled={!mudados && p.resolucao === PADRAO.resolucao && String([p.direito, p.esquerdo]) === String([PADRAO.direito, PADRAO.esquerdo])}
+        onClick={() => setP({ ...p, avancado: {}, resolucao: PADRAO.resolucao, direito: PADRAO.direito, esquerdo: PADRAO.esquerdo })}
+      >
+        Restaurar os valores iniciais
+      </button>
+    </>
   );
 }
 
@@ -64,6 +158,7 @@ export function Gerador() {
   const [lido, setLido] = useState(false);
   const [aberto, setAberto] = useState("main.py");
   const [recado, setRecado] = useState("");
+  const [aba, setAba] = useState<"projeto" | "avancadas">("projeto");
 
   // As escolhas ficam no endereço, para compartilhar ou voltar depois
   useEffect(() => {
@@ -86,6 +181,8 @@ export function Gerador() {
     .sort((a, b) => (ORDEM.indexOf(a) + 1 || 99) - (ORDEM.indexOf(b) + 1 || 99));
   const mostrado = nomes.includes(aberto) ? aberto : "main.py";
   const mudar = (m: Partial<Projeto>) => setP({ ...p, ...m });
+  const vazio = p.programa === "vazio";
+  const resolucoes = RESOLUCOES.includes(p.resolucao) ? RESOLUCOES : [...RESOLUCOES, p.resolucao];
   const usaCor = p.visao === "cor" || p.visao === "circulo";
 
   function baixar() {
@@ -112,49 +209,57 @@ export function Gerador() {
         <h1>Monte seu projeto para o Rover</h1>
         <p className="boot-abertura">Escolha os blocos e baixe um .zip pronto para executar. O que um bloco precisa é ligado junto com ele.</p>
 
-        <fieldset>
-          <legend>Projeto</legend>
-          <label className="campo">
-            <span>Nome da pasta</span>
-            <input value={p.nome} maxLength={60} spellCheck={false} autoComplete="off" onChange={(e) => mudar({ nome: e.target.value })} />
-          </label>
-        </fieldset>
+        <div className="secoes" role="tablist" aria-label="Etapas">
+          <button type="button" role="tab" aria-selected={aba === "projeto"} onClick={() => setAba("projeto")}>Projeto</button>
+          <button type="button" role="tab" aria-selected={aba === "avancadas"} onClick={() => setAba("avancadas")}>Configurações avançadas</button>
+        </div>
 
-        <Blocos titulo="Onde vai rodar primeiro" tipo="radio" lista={ALVOS} marcados={[p.alvo]} escolher={(alvo) => mudar({ alvo })} />
+        {aba === "avancadas" ? <div role="tabpanel" aria-label="Configurações avançadas"><Avancadas p={p} setP={setP} /></div> : (
+          <div role="tabpanel" aria-label="Projeto">
+            <fieldset>
+              <legend>Nome</legend>
+              <label className="campo">
+                <span>Nome da pasta</span>
+                <input value={p.nome} maxLength={60} spellCheck={false} autoComplete="off" onChange={(e) => mudar({ nome: e.target.value })} />
+              </label>
+            </fieldset>
 
-        <Blocos titulo="Componentes" tipo="checkbox" lista={COMPONENTES} marcados={p.componentes} escolher={(c) => setP(alternarComponente(p, c))} />
+            <Blocos titulo="Começar com" tipo="radio" lista={INICIOS} marcados={[vazio ? "vazio" : "pronto"]} escolher={(x) => setP(comVazio(p, x === "vazio"))} />
 
-        <Blocos titulo="Visão computacional" tipo="radio" lista={VISOES} marcados={[p.visao]} escolher={(v) => setP(comVisao(p, v))} />
+            <Blocos titulo="Onde vai rodar primeiro" tipo="radio" lista={ALVOS} marcados={[p.alvo]} escolher={(alvo) => mudar({ alvo })} />
 
-        <Blocos titulo="Programa" tipo="radio" lista={PROGRAMAS.filter((x) => combina(x.id, p.visao))} marcados={[p.programa]} escolher={(x) => setP(comPrograma(p, x))} />
+            <Blocos titulo={vazio ? "Componentes no config.yaml (opcional)" : "Componentes"} tipo="checkbox" lista={COMPONENTES} marcados={p.componentes} escolher={(c) => setP(alternarComponente(p, c))} />
 
-        <fieldset>
-          <legend>Ajustes</legend>
-          <div className="campos">
-            {usaCor && <Selecao rotulo="Cor do alvo" valor={p.cor} opcoes={CORES} mudar={(cor) => mudar({ cor })} />}
-            {p.visao === "yolo" && <Selecao rotulo="Objeto" valor={p.objeto} opcoes={OBJETOS} mudar={(objeto) => mudar({ objeto })} />}
-            {p.componentes.includes("camera") && (
-              <Selecao rotulo="Imagem" valor={p.resolucao} opcoes={RESOLUCOES.map((r) => ({ id: r, nome: r.replace("x", " × ") }))} mudar={(resolucao) => mudar({ resolucao })} />
-            )}
-            {p.componentes.includes("motores") && (
+            {!vazio && (
               <>
-                <Pinos rotulo="Pinos do motor direito" valor={p.direito} mudar={(direito) => mudar({ direito })} />
-                <Pinos rotulo="Pinos do motor esquerdo" valor={p.esquerdo} mudar={(esquerdo) => mudar({ esquerdo })} />
+                <Blocos titulo="Visão computacional" tipo="radio" lista={VISOES} marcados={[p.visao]} escolher={(v) => setP(comVisao(p, v))} />
+                <Blocos titulo="Programa" tipo="radio" lista={PROGRAMAS.filter((x) => x.id !== "vazio" && combina(x.id, p.visao))} marcados={[p.programa]} escolher={(x) => setP(comPrograma(p, x))} />
               </>
             )}
-          </div>
-          {p.visao !== "nenhuma" && (
-            <label className="marcar">
-              <input type="checkbox" checked={p.janela} onChange={() => mudar({ janela: !p.janela })} />
-              Mostrar a imagem em uma janela
-            </label>
-          )}
-        </fieldset>
 
-        <Blocos
-          titulo="Outras bibliotecas" tipo="checkbox" lista={EXTRAS} marcados={p.extras}
-          escolher={(e) => mudar({ extras: EXTRAS.map((x) => x.id).filter((x) => (x === e) !== p.extras.includes(x)) })}
-        />
+            {p.componentes.includes("camera") && (
+              <fieldset>
+                <legend>Ajustes da câmera</legend>
+                <div className="campos">
+                  {usaCor && <Selecao rotulo="Cor do alvo" valor={p.cor} opcoes={CORES} mudar={(cor) => mudar({ cor })} />}
+                  {p.visao === "yolo" && <Selecao rotulo="Objeto" valor={p.objeto} opcoes={OBJETOS} mudar={(objeto) => mudar({ objeto })} />}
+                  <Selecao rotulo="Imagem" valor={p.resolucao} opcoes={resolucoes.map((r) => ({ id: r, nome: r.replace("x", " × ") }))} mudar={(resolucao) => mudar({ resolucao })} />
+                </div>
+                {p.visao !== "nenhuma" && (
+                  <label className="marcar">
+                    <input type="checkbox" checked={p.janela} onChange={() => mudar({ janela: !p.janela })} />
+                    Mostrar a imagem em uma janela
+                  </label>
+                )}
+              </fieldset>
+            )}
+
+            <Blocos
+              titulo="Outras bibliotecas" tipo="checkbox" lista={EXTRAS} marcados={p.extras}
+              escolher={(e) => mudar({ extras: EXTRAS.map((x) => x.id).filter((x) => (x === e) !== p.extras.includes(x)) })}
+            />
+          </div>
+        )}
       </form>
 
       <section className="previa" aria-label="Projeto gerado">

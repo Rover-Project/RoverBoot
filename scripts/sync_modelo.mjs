@@ -1,4 +1,4 @@
-// Copia o template do `rover new` (RoverLib) para lib/gerador/modelo.json.
+// Copia o template do `rover new` e o instalador (RoverLib) para lib/gerador/modelo.json.
 // Uso: npm run sync:modelo [-- --check] [-- caminho/para/RoverLib]
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +16,7 @@ for (const f of fs.readdirSync(origem, { recursive: true }).map(String).sort()) 
   if (f.includes("__pycache__") || !fs.statSync(path.join(origem, f)).isFile()) continue;
   arquivos[f.split(path.sep).join("/")] = fs.readFileSync(path.join(origem, f), "utf8");
 }
+arquivos["instalar.sh"] = fs.readFileSync(path.join(lib, "rover_setup.sh"), "utf8");
 const novo = JSON.stringify(arquivos, null, 2) + "\n";
 const igual = fs.existsSync(destino) && fs.readFileSync(destino, "utf8") === novo;
 if (args.includes("--check")) {

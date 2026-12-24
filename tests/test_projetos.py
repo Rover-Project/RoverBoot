@@ -9,6 +9,7 @@ import ast
 import json
 import os
 import runpy
+import subprocess
 import sys
 import time
 import types
@@ -25,6 +26,7 @@ SAIDA = RAIZ / ".combinacoes"
 if not (SAIDA / "projetos.json").exists():
     pytest.exit("Rode antes: npm run combinacoes", returncode=2)
 PROJETOS = json.loads((SAIDA / "projetos.json").read_text(encoding="utf-8"))
+AVANCADOS = json.loads((SAIDA / "avancados.json").read_text(encoding="utf-8"))
 SECOES = {"motores": "motors", "camera": "camera", "lidar": "lidar", "imu": "imu", "pan_tilt": "pan_tilt"}
 BGR = {"vermelho": (30, 30, 200), "verde": (40, 180, 40), "azul": (200, 90, 20), "amarelo": (30, 210, 230)}
 
@@ -127,6 +129,108 @@ def test_zip():
         assert all(n.startswith(raiz + "/") for n in nomes)
         for n in nomes:
             assert z.read(n) == (SAIDA / n).read_bytes()
+
+
+# ---------- configurações avançadas ----------
+
+def ler_config(nome):
+    return yaml.safe_load((SAIDA / nome / "config.yaml").read_text(encoding="utf-8"))
+
+
+def valor_em(config, caminho):
+    for chave in caminho.split("."):
+        config = config[chave]
+    return config
+
+
+def achatar(d, antes=""):
+    return {k2: v2 for k, v in d.items() for k2, v2 in (achatar(v, f"{antes}{k}.") if isinstance(v, dict) else {f"{antes}{k}": v}).items()}
+
+
+@pytest.mark.parametrize("opcao", AVANCADOS["opcoes"])
+def test_opcao_avancada(opcao):
+    """A opção muda no config.yaml o que devia, e nada além disso."""
+    caso = AVANCADOS["opcoes"][opcao]
+    novo, base = achatar(ler_config(caso["projeto"])), achatar(ler_config("nenhuma"))
+    mudou = {k: v for k, v in novo.items() if k not in base or base[k] != v}
+    assert set(base) <= set(novo)
+    if opcao in ("camera._tipo", "camera._porta"):
+        assert not mudou
+    elif opcao == "camera._foco":
+        assert mudou == {"camera.focus": pytest.approx(2)}
+    elif opcao == "camera._distancia_foco":
+        assert mudou == {"camera.focus": pytest.approx(100 / caso["valor"], abs=0.01)}
+    else:
+        esperado = caso["valor"] if not isinstance(caso["valor"], str) else yaml.safe_load(caso["valor"])
+        assert mudou == {opcao: esperado}
+
+
+def test_padroes_iguais_aos_da_biblioteca():
+    """Sem a chave no config.yaml vale o padrão da RoverLib: a página precisa mostrar o mesmo valor."""
+    import inspect
+    from roverlib import rover
+    codigo = inspect.getsource(rover.Rover)
+    base = achatar(ler_config("nenhuma"))
+    for opcao, padrao in AVANCADOS["padroes"].items():
+        if "._" in opcao:
+            continue
+        esperado = yaml.safe_load(padrao) if isinstance(padrao, str) else padrao
+        if opcao in base:
+            assert base[opcao] == esperado, opcao
+        elif opcao not in ("motors.min_power", "motors.command_timeout", "motors.max_speed", "motors.track_width",
+                           "camera.format", "camera.brightness", "camera.contrast", "camera.saturation") and not opcao.endswith("simulate"):
+            chave = opcao.split(".")[-1]
+            na_lib = [ast.literal_eval(n.args[1]) for n in ast.walk(ast.parse(__import__("textwrap").dedent(codigo)))
+                      if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "get" and len(n.args) == 2
+                      and getattr(n.args[0], "value", None) == chave and isinstance(n.args[1], (ast.Constant, ast.Tuple))]
+            assert esperado in [list(v) if isinstance(v, tuple) else v for v in na_lib], (opcao, na_lib)
+
+
+def test_todas_as_opcoes_chegam_aos_componentes(monkeypatch):
+    """Monta o Rover com todas as opções mudadas e confere o que cada componente recebeu."""
+    import roverlib.plugins.camera.factory as factory
+    from roverlib import Rover
+    recebido = {}
+
+    class Camera:
+        def __getattr__(self, nome):
+            return lambda *a: recebido.__setitem__(nome, *a) if a else None
+
+    monkeypatch.setattr(factory, "open_camera", lambda **k: (recebido.update(k), Camera())[1])
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    monkeypatch.setenv("ROVER_SIMULATE", "1")
+    with Rover.from_config(SAIDA / "todas" / "config.yaml") as rover:
+        assert all(rover.has(c) for c in ("move", "camera", "lidar", "imu", "pan_tilt"))
+        assert rover.lidar.get_distance() == 800
+        assert (rover.pan_tilt.tilt_min, rover.pan_tilt.tilt_center, rover.pan_tilt.tilt_max) == (60, 100, 120)
+    config = ler_config("todas")["camera"]
+    assert (recebido["fps"], recebido["index"], recebido["focus"]) == (120, 9, config["focus"])
+    assert recebido["horizontalFlip"] and recebido["verticalFlip"]
+    for chave in ("brightness", "contrast", "saturation", "format"):
+        assert recebido[f"set_{chave}"] == config[chave]
+
+
+# ---------- projeto vazio e instalador ----------
+
+def test_vazio():
+    nomes = [n for n, p in PROJETOS.items() if p["programa"] == "vazio"]
+    so_a_lib = next(n for n in nomes if not PROJETOS[n]["componentes"])
+    arquivos = {str(f.relative_to(SAIDA / so_a_lib)) for f in (SAIDA / so_a_lib).rglob("*") if f.is_file() and "__pycache__" not in f.parts}
+    assert arquivos - {"instalar.sh"} == {"main.py", "config.yaml", "requirements.txt", "README.md", ".gitignore", "src/__init__.py"}
+    saida = subprocess.run([sys.executable, "main.py"], cwd=SAIDA / so_a_lib, capture_output=True, text=True, timeout=30)
+    assert saida.returncode == 0 and "Olá, mundo!" in saida.stdout, saida.stderr
+
+
+def test_instalador():
+    for nome, projeto in PROJETOS.items():
+        assert (SAIDA / nome / "instalar.sh").exists() == (projeto["alvo"] == "raspberry")
+    comando = {o: next(l for l in (SAIDA / c["projeto"] / "README.md").read_text(encoding="utf-8").splitlines() if l.startswith("bash instalar.sh"))
+               for o, c in AVANCADOS["opcoes"].items()}
+    assert comando["camera.fps"] == "bash instalar.sh --camera imx519"
+    assert comando["camera._porta"] == "bash instalar.sh --camera imx519,cam0"
+    assert comando["camera._tipo"] == "bash instalar.sh"          # câmera oficial: detectada sozinha
+    ajuda = subprocess.run(["bash", str(SAIDA / "todas" / "instalar.sh"), "--help"], capture_output=True, text=True, timeout=10)
+    assert ajuda.returncode == 0 and "bash instalar.sh" in ajuda.stdout and "--camera" in ajuda.stdout
 
 
 # ---------- no simulador ----------

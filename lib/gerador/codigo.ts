@@ -1,5 +1,6 @@
 /** main.py e src/visao.py */
 import modelo from "./modelo.json" with { type: "json" };
+import { comConstantes, constantesDe, type Constante } from "./opcoes.ts";
 import { nomeDe, OBJETOS, type Cor, type Projeto } from "./projeto.ts";
 
 /** Faixas em HSV. O vermelho fica nas duas pontas da escala de matiz, por isso são sempre duas. */
@@ -12,7 +13,16 @@ const HSV: Record<Cor, [string, string][]> = {
 
 const recuar = (texto: string, n: number) => texto.replace(/^(?=.)/gm, " ".repeat(n));
 
-export function gerarVisao(p: Projeto): string {
+export const gerarVisao = (p: Projeto) => comConstantes("visao", visaoPadrao(p), p);
+export const gerarMain = (p: Projeto) => comConstantes("main", mainPadrao(p), p);
+
+/** As constantes que o programa escolhido tem, com os valores padrão. */
+export const constantes = (p: Projeto): Constante[] => [
+  ...constantesDe("main", mainPadrao(p)),
+  ...(p.visao === "nenhuma" ? [] : constantesDe("visao", visaoPadrao(p))),
+];
+
+function visaoPadrao(p: Projeto): string {
   const alvo = `@dataclass
 class Alvo:
     x: float         # -1 (esquerda da imagem) a 1 (direita)
@@ -156,8 +166,35 @@ def detectar(frame):
 `;
 }
 
-export function gerarMain(p: Projeto): string {
+function vazio(p: Projeto): string {
+  const abre = p.componentes.length > 0;
+  return `"""
+Projeto vazio: confere a instalação e diz olá. Escreva o seu programa em main().
+
+Execute com:   rover run
+"""
+${abre ? "from pathlib import Path\n\n" : ""}import roverlib
+${abre ? `from roverlib import Rover
+
+CONFIG = Path(__file__).parent / "config.yaml"
+` : ""}
+
+def main():
+    print("Olá, mundo!")
+    print(f"RoverLib {roverlib.__version__} instalada.")
+${abre ? `
+    with Rover.from_config(CONFIG) as rover:
+        print(rover)   # os componentes encontrados
+` : ""}
+
+if __name__ == "__main__":
+    main()
+`;
+}
+
+function mainPadrao(p: Projeto): string {
   if (p.programa === "demo") return modelo["main.py"];
+  if (p.programa === "vazio") return vazio(p);
   const tem = (c: Projeto["componentes"][number]) => p.componentes.includes(c);
   const visao = p.visao !== "nenhuma";
 

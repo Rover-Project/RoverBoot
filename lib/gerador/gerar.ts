@@ -2,6 +2,7 @@
 import { strToU8, zipSync } from "fflate";
 import { gerarMain, gerarVisao } from "./codigo.ts";
 import { gerarConfig } from "./config.ts";
+import { valorDe } from "./opcoes.ts";
 import modelo from "./modelo.json" with { type: "json" };
 import { ALVOS, avisos, COMPONENTES, nomeDe, paraLink, problemas, programa, VISOES, type Projeto } from "./projeto.ts";
 
@@ -22,7 +23,16 @@ function cenario(p: Projeto): string {
   return p.programa === "desviar" ? " --cenario 2_sala" : "";
 }
 
+/** Só a IMX519 precisa ser declarada no boot: as câmeras oficiais são detectadas, e a webcam é USB. */
+function sensorNoBoot(p: Projeto): string {
+  if (!p.componentes.includes("camera") || valorDe(p, "camera._tipo") !== "imx519") return "";
+  return valorDe(p, "camera._porta") === "cam0" ? "imx519,cam0" : "imx519";
+}
+
+const instalar = (p: Projeto) => `bash instalar.sh${sensorNoBoot(p) && ` --camera ${sensorNoBoot(p)}`}`;
+
 function leiame(p: Projeto, arquivos: string[]): string {
+  const tipo = sensorNoBoot(p);
   const executar = {
     pc: `\`\`\`bash
 python -m venv .venv
@@ -41,18 +51,21 @@ python ../RoverWeb/simulador .${cenario(p)}
 \`\`\`
 
 A página abre no navegador. Clique em **Executar** para rodar o \`main.py\`.`,
-    raspberry: `Na Raspberry Pi, com a câmera, o I²C e a serial já ativados (o \`rover_setup.sh\` da [RoverLib](${ROVERLIB}) faz isso):
+    raspberry: `Copie esta pasta para a Raspberry Pi e, dentro dela:
 
 \`\`\`bash
-sudo apt install -y python3-picamera2 python3-lgpio python3-venv build-essential python3-dev
-python3 -m venv --system-site-packages .venv
+${instalar(p)}
 source .venv/bin/activate
-pip install -r requirements.txt
-ROVER_SIMULATE=1 rover run       # primeiro sem mover as rodas
-rover run
+${p.componentes.includes("motores") && p.programa !== "vazio" ? "ROVER_SIMULATE=1 rover run       # primeiro sem mover as rodas\n" : ""}rover run
 \`\`\`
 
-Na primeira vez, deixe as rodas no ar. Confira os pinos no \`config.yaml\`.`,
+O \`instalar.sh\` pergunta antes de mudar a configuração da Raspberry Pi. Ele:
+
+- instala com o \`apt\` a \`picamera2\`, o \`lgpio\`, o \`i2c-tools\`, o \`rpicam-apps\`, o \`git\`, o compilador e o \`venv\`;
+- ativa o I²C e a serial${tipo ? " e configura a câmera" : ""}, e dá ao seu usuário acesso ao hardware;
+- cria o \`.venv\` e instala nele a RoverLib e o resto do \`requirements.txt\`;
+- confere cada parte no final. Se pedir para reiniciar, reinicie e rode \`bash instalar.sh --verificar\`.
+${p.componentes.includes("camera") ? "" : "\nPara usar a Arducam IMX519 depois, rode `bash instalar.sh --camera imx519`.\n"}${p.componentes.includes("motores") ? "\nNa primeira vez, deixe as rodas no ar. Confira os pinos no `config.yaml`.\n" : ""}`.trimEnd(),
   }[p.alvo];
   const notas = avisos(p);
   const link = paraLink(p);
@@ -64,7 +77,7 @@ Projeto para o Rover criado com o [RoverBoot](https://github.com/Rover-Project/R
 |---|---|
 | Programa | ${programa(p.programa).nome} |
 | Visão | ${nomeDe(VISOES, p.visao)} |
-| Componentes | ${p.componentes.map((c) => nomeDe(COMPONENTES, c)).join(", ")} |
+| Componentes | ${p.componentes.map((c) => nomeDe(COMPONENTES, c)).join(", ") || "nenhum"} |
 | Onde roda | ${nomeDe(ALVOS, p.alvo)} |
 
 ## Executar
@@ -88,6 +101,7 @@ function descricao(arquivo: string): string {
     "main.py": "programa principal: comece por aqui",
     "config.yaml": "pinos, câmera e sensores",
     "requirements.txt": "dependências",
+    "instalar.sh": "instalação na Raspberry Pi",
     "src/visao.py": "detecção do alvo na imagem",
     "src/examples/quadrado.py": "exemplo: percorre um quadrado",
     "src/examples/cor_vermelha.py": "exemplo: destaca o vermelho na imagem",
@@ -102,12 +116,13 @@ export function gerarArquivos(p: Projeto): Arquivos {
   const tem = (c: Projeto["componentes"][number]) => p.componentes.includes(c);
   const exemplos: [string, boolean][] = [
     ["src/examples/quadrado.py", tem("motores")],
-    ["src/examples/cor_vermelha.py", tem("camera")],
+    ["src/examples/cor_vermelha.py", tem("camera") && valorDe(p, "camera.format") === "bgr"],
     ["src/examples/parar_no_obstaculo.py", tem("lidar") && tem("motores")],
   ];
-  const usados = exemplos.filter(([, usar]) => usar).map(([f]) => f);
+  const usados = p.programa === "vazio" ? [] : exemplos.filter(([, usar]) => usar).map(([f]) => f);
 
   const a: Arquivos = { "main.py": gerarMain(p), "config.yaml": gerarConfig(p), "requirements.txt": requisitos(p), "src/__init__.py": "" };
+  if (p.alvo === "raspberry") a["instalar.sh"] = modelo["instalar.sh"];
   if (p.visao !== "nenhuma") a["src/visao.py"] = gerarVisao(p);
   if (usados.length) a["src/examples/__init__.py"] = "";
   for (const f of usados) a[f] = modelo[f as keyof typeof modelo];

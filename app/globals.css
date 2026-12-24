@@ -190,14 +190,25 @@ button { font: inherit; color: inherit; }
 .bloco input:focus-visible { outline: none; }
 .campos { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-top: 10px; }
 .campo { display: grid; gap: 4px; font-size: 0.92rem; font-weight: 600; }
-.campo > span:last-child { display: flex; gap: 6px; }
+.campo .par { display: flex; gap: 6px; }
+.campo small { font-weight: 400; font-size: 0.82rem; line-height: 1.35; color: var(--ink-2); }
+.campos.avancados { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px 18px; align-items: start; }
+.campos.avancados .campo { grid-template-rows: auto; }
+.campo .constante { font-family: var(--font-mono); font-size: 0.82rem; overflow-wrap: anywhere; }
 .campo input, .campo select {
   font: inherit; font-weight: 400; color: var(--ink); background: var(--surface);
   border: 1px solid var(--ink-3); border-radius: 8px; padding: 7px 10px; min-height: 40px; max-width: 100%;
 }
-.campo input[type="number"] { width: 76px; }
+.campo input[type="number"] { width: 112px; }
+.campo .par input[type="number"] { width: 84px; }
+.campo input[type="checkbox"] { min-height: 0; padding: 0; }
+.campo .marcar { margin: 0; font-weight: 600; font-size: inherit; }
 .marcar { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 0.95rem; }
 .marcar input { width: 16px; height: 16px; accent-color: var(--orange); }
+
+.secoes { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+.secoes button { border: 0; background: none; color: var(--ink-2); padding: 9px 12px; font-weight: 700; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.secoes button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--orange); }
 
 .previa { position: sticky; top: calc(var(--header-h) + 20px); display: grid; gap: 12px; min-width: 0; }
 .erros, .avisos { margin: 0; padding: 10px 14px 10px 32px; border-radius: var(--radius); font-size: 0.92rem; line-height: 1.45; background: var(--surface); }
