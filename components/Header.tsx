@@ -29,6 +29,8 @@ export function Header() {
           RoverBoot <small>gerador de projetos</small>
         </Link>
         <div className="header-spacer" />
+        <a className="header-btn eco" href={site.docs}>Documentação</a>
+        <a className="header-btn eco" href={site.web}>Visualizador 3D</a>
         <ThemeToggle />
         <a className="header-btn gh" href={site.repo} target="_blank" rel="noopener noreferrer">
           <GitHubIcon />

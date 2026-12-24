@@ -1,5 +1,7 @@
 # RoverBoot
 
+**Use em <https://roverboot.vercel.app>.**
+
 Gerador web de projetos para o Rover, no estilo do Spring Initializr: a pessoa escolhe os blocos e baixa um `.zip` pronto para usar com a [RoverLib](https://github.com/Rover-Project/RoverLib).
 
 - **Blocos:** onde vai rodar (computador, simulador ou Rover), componentes, visão computacional, programa e outras bibliotecas. Escolher um bloco liga o que ele precisa.

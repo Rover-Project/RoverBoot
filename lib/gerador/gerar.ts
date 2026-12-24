@@ -78,7 +78,7 @@ ${apt.includes("tesseract-ocr") ? "- **Windows e macOS:** instale o [Tesseract](
   const link = paraLink(p);
   return `# ${p.nome}
 
-Projeto para o Rover criado com o [RoverBoot](https://github.com/Rover-Project/RoverBoot), sobre a [RoverLib](${ROVERLIB}).
+Projeto para o Rover criado com o [RoverBoot](https://roverboot.vercel.app), sobre a [RoverLib](${ROVERLIB}).
 
 | Escolha | Valor |
 |---|---|
