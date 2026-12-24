@@ -1,0 +1,44 @@
+import type { Metadata, Viewport } from "next";
+import { ThemeProvider } from "next-themes";
+import "@fontsource-variable/atkinson-hyperlegible-next";
+import "@fontsource-variable/jetbrains-mono";
+import "./globals.css";
+import { Header } from "@/components/Header";
+import { site } from "@/lib/site";
+
+export const metadata: Metadata = {
+  title: { default: `${site.name}: projetos prontos para o Rover`, template: `%s | ${site.name}` },
+  description: site.description,
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#073a59",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="pt-BR" suppressHydrationWarning>
+      <body>
+        <ThemeProvider attribute="data-theme" defaultTheme="system" enableSystem disableTransitionOnChange>
+          <a href="#conteudo" className="skip-link">
+            Pular para o conteúdo
+          </a>
+          <Header />
+          {children}
+          <footer className="site-footer">
+            <div>
+              Projeto ROVER, Departamento de Computação da UFPI. Código no{" "}
+              <a href={site.repo} target="_blank" rel="noopener noreferrer">
+                GitHub
+              </a>
+              .
+            </div>
+          </footer>
+        </ThemeProvider>
+      </body>
+    </html>
+  );
+}

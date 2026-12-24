@@ -1,11 +1,45 @@
 # RoverBoot
 
-Gerador web de projetos para o Rover, no estilo do Spring Initializr: a pessoa escolhe os blocos (sensores, visão computacional, onde vai executar, dependências) e baixa um `.zip` pronto para usar com a [RoverLib](https://github.com/Rover-Project/RoverLib).
+Gerador web de projetos para o Rover, no estilo do Spring Initializr: a pessoa escolhe os blocos e baixa um `.zip` pronto para usar com a [RoverLib](https://github.com/Rover-Project/RoverLib).
 
-**Situação:** ainda sem código. A implementação é a etapa 3 do [plano da Fase 2](https://github.com/Rover-Project/Rover/blob/main/docs/ecossistema/plano-fase-2.md).
+- **Blocos:** onde vai rodar (computador, simulador ou Rover), componentes, visão computacional, programa e outras bibliotecas. Escolher um bloco liga o que ele precisa.
+- **Conferência:** pinos repetidos ou ocupados por I²C e serial são acusados antes de baixar.
+- **Link:** as escolhas ficam no endereço da página, para compartilhar com a turma.
+- **Sem servidor:** o `.zip` é montado no navegador, e o site é estático.
 
-Até lá, use o comando da biblioteca:
+## Desenvolver
+
+Requer Node.js 22.18 ou mais recente (os scripts em TypeScript rodam direto no Node).
 
 ```bash
-rover new meu_projeto
+npm install
+npm run dev          # http://localhost:3000
+npm run build        # site estático em out/, publicado na Vercel com as opções padrão
+npm run typecheck
 ```
+
+| Caminho | Conteúdo |
+|---|---|
+| `lib/gerador/projeto.ts` | blocos, regras entre eles, pinos e link |
+| `lib/gerador/config.ts` | `config.yaml`, a partir do template da RoverLib |
+| `lib/gerador/codigo.ts` | `main.py` e `src/visao.py` |
+| `lib/gerador/gerar.ts` | demais arquivos e o `.zip` |
+| `lib/gerador/modelo.json` | cópia do template do `rover new` (não editar à mão) |
+| `components/Gerador.tsx` | a página |
+
+O `config.yaml` e os exemplos vêm do template do `rover new`, para o site e o comando não divergirem. Depois de mudar o template na RoverLib, clonada ao lado:
+
+```bash
+npm run sync:modelo
+```
+
+## Testar os projetos gerados
+
+Gera um projeto para cada combinação de blocos e executa todos, com imagens sintéticas no lugar da câmera e a RoverLib instalada:
+
+```bash
+npm run combinacoes
+python -m pytest tests
+```
+
+Com o [RoverWeb](https://github.com/Rover-Project/RoverWeb) clonado ao lado, cinco projetos também rodam no simulador. O YOLO é testado com um modelo falso.

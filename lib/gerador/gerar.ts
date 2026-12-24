@@ -1,0 +1,124 @@
+/** Monta os arquivos do projeto e o .zip. Não depende do navegador: os testes usam o mesmo código. */
+import { strToU8, zipSync } from "fflate";
+import { gerarMain, gerarVisao } from "./codigo.ts";
+import { gerarConfig } from "./config.ts";
+import modelo from "./modelo.json" with { type: "json" };
+import { ALVOS, avisos, COMPONENTES, nomeDe, paraLink, problemas, programa, VISOES, type Projeto } from "./projeto.ts";
+
+export const ROVERLIB = "https://github.com/Rover-Project/RoverLib";
+const ROVERWEB = "https://github.com/Rover-Project/RoverWeb";
+
+export type Arquivos = Record<string, string>;
+
+function requisitos(p: Projeto): string {
+  const pacotes = [`roverlib @ git+${ROVERLIB}.git`];
+  if (p.visao === "yolo") pacotes.push("ultralytics");
+  return [...pacotes, ...p.extras].join("\n") + "\n";
+}
+
+function cenario(p: Projeto): string {
+  if (p.visao === "linha") return " --cenario 4_pista_linha";
+  if (p.visao === "cor" || p.visao === "circulo") return " --cenario 6_bola_movel";
+  return p.programa === "desviar" ? " --cenario 2_sala" : "";
+}
+
+function leiame(p: Projeto, arquivos: string[]): string {
+  const executar = {
+    pc: `\`\`\`bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
+pip install -r requirements.txt
+rover run
+\`\`\`
+
+Os motores são simulados: os comandos aparecem no terminal.`,
+    simulador: `\`\`\`bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
+pip install -r requirements.txt
+git clone ${ROVERWEB}.git ../RoverWeb
+python ../RoverWeb/simulador .${cenario(p)}
+\`\`\`
+
+A página abre no navegador. Clique em **Executar** para rodar o \`main.py\`.`,
+    raspberry: `Na Raspberry Pi, com a câmera, o I²C e a serial já ativados (o \`rover_setup.sh\` da [RoverLib](${ROVERLIB}) faz isso):
+
+\`\`\`bash
+sudo apt install -y python3-picamera2 python3-lgpio python3-venv build-essential python3-dev
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+ROVER_SIMULATE=1 rover run       # primeiro sem mover as rodas
+rover run
+\`\`\`
+
+Na primeira vez, deixe as rodas no ar. Confira os pinos no \`config.yaml\`.`,
+  }[p.alvo];
+  const notas = avisos(p);
+  const link = paraLink(p);
+  return `# ${p.nome}
+
+Projeto para o Rover criado com o [RoverBoot](https://github.com/Rover-Project/RoverBoot), sobre a [RoverLib](${ROVERLIB}).
+
+| Escolha | Valor |
+|---|---|
+| Programa | ${programa(p.programa).nome} |
+| Visão | ${nomeDe(VISOES, p.visao)} |
+| Componentes | ${p.componentes.map((c) => nomeDe(COMPONENTES, c)).join(", ")} |
+| Onde roda | ${nomeDe(ALVOS, p.alvo)} |
+
+## Executar
+
+${executar}
+
+O mesmo código roda no computador, no simulador e no Rover.
+${notas.length ? `\n## Atenção\n\n${notas.map((n) => `- ${n}`).join("\n")}\n` : ""}
+## Arquivos
+
+| Arquivo | Conteúdo |
+|---|---|
+${arquivos.filter((a) => !a.endsWith("__init__.py")).map((a) => `| \`${a}\` | ${descricao(a)} |`).join("\n")}
+
+Os exemplos rodam na pasta do projeto, por exemplo \`python -m src.examples.${arquivos.includes("src/examples/quadrado.py") ? "quadrado" : arquivos.includes("src/examples/cor_vermelha.py") ? "cor_vermelha" : "parar_no_obstaculo"}\`.
+${link ? `\nPara abrir estas escolhas de novo, acrescente ao endereço do RoverBoot: \`?${link}\`\n` : ""}`;
+}
+
+function descricao(arquivo: string): string {
+  const fixos: Record<string, string> = {
+    "main.py": "programa principal: comece por aqui",
+    "config.yaml": "pinos, câmera e sensores",
+    "requirements.txt": "dependências",
+    "src/visao.py": "detecção do alvo na imagem",
+    "src/examples/quadrado.py": "exemplo: percorre um quadrado",
+    "src/examples/cor_vermelha.py": "exemplo: destaca o vermelho na imagem",
+    "src/examples/parar_no_obstaculo.py": "exemplo: para diante de um obstáculo",
+  };
+  return fixos[arquivo] ?? "";
+}
+
+export function gerarArquivos(p: Projeto): Arquivos {
+  const erros = problemas(p);
+  if (erros.length) throw new Error(erros.join(" "));
+  const tem = (c: Projeto["componentes"][number]) => p.componentes.includes(c);
+  const exemplos: [string, boolean][] = [
+    ["src/examples/quadrado.py", tem("motores")],
+    ["src/examples/cor_vermelha.py", tem("camera")],
+    ["src/examples/parar_no_obstaculo.py", tem("lidar") && tem("motores")],
+  ];
+  const usados = exemplos.filter(([, usar]) => usar).map(([f]) => f);
+
+  const a: Arquivos = { "main.py": gerarMain(p), "config.yaml": gerarConfig(p), "requirements.txt": requisitos(p), "src/__init__.py": "" };
+  if (p.visao !== "nenhuma") a["src/visao.py"] = gerarVisao(p);
+  if (usados.length) a["src/examples/__init__.py"] = "";
+  for (const f of usados) a[f] = modelo[f as keyof typeof modelo];
+  const texto = leiame(p, Object.keys(a));
+  a["README.md"] = usados.length ? texto : texto.replace(/\nOs exemplos rodam.*\n/, "");
+  a[".gitignore"] = ".venv/\n__pycache__/\n*.pyc\n*.pt\n";
+  return a;
+}
+
+/** O .zip, com tudo dentro de uma pasta com o nome do projeto. */
+export function gerarZip(p: Projeto): Uint8Array<ArrayBuffer> {
+  const dentro = Object.fromEntries(Object.entries(gerarArquivos(p)).map(([f, t]) => [`${p.nome}/${f}`, strToU8(t)]));
+  return zipSync(dentro, { level: 6 }) as Uint8Array<ArrayBuffer>;
+}
